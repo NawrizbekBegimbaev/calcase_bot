@@ -1,26 +1,99 @@
 @import "tailwindcss";
 
+/* Light is the base; dark is applied by explicit choice or by system preference. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #f4f4f6;
+  --surface: #ffffff;
+  --surface-2: #eceef2;
+  --line: #dfe2e8;
+  --fg: #14161a;
+  --muted: #767b86;
+  --accent: #d1892b;
+  --accent-soft: #f6e5cf;
+  --accent-fg: #ffffff;
+  --danger: #d24545;
+  --success: #2f9e5f;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+[data-theme="dark"] {
+  --bg: #0f1116;
+  --surface: #1a1d24;
+  --surface-2: #23272f;
+  --line: #2c313a;
+  --fg: #f2f3f5;
+  --muted: #8b919d;
+  --accent: #e2a04f;
+  --accent-soft: #34281a;
+  --accent-fg: #1a1206;
+  --danger: #e06666;
+  --success: #4ec27c;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  :root:not([data-theme="light"]) {
+    --bg: #0f1116;
+    --surface: #1a1d24;
+    --surface-2: #23272f;
+    --line: #2c313a;
+    --fg: #f2f3f5;
+    --muted: #8b919d;
+    --accent: #e2a04f;
+    --accent-soft: #34281a;
+    --accent-fg: #1a1206;
+    --danger: #e06666;
+    --success: #4ec27c;
   }
 }
 
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  overscroll-behavior-y: none;
+}
+
+body {
+  font-family: var(--font-geist-sans), -apple-system, system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Numbers should never jitter as amounts change. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.animate-sheet {
+  animation: sheet-in 0.18s ease-out;
 }

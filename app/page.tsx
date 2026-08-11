@@ -1,69 +1,240 @@
-import Image from "next/image";
+'use client'
 
-export default function Home() {
+import Link from 'next/link'
+import { useMemo, useState } from 'react'
+import useSWR from 'swr'
+import { AddSheet } from '@/components/add-sheet'
+import { colorFor, Donut } from '@/components/donut'
+import { apiFetch, useApp } from '@/components/tg-provider'
+import { Button, Card, Empty, Segmented, Spinner } from '@/components/ui'
+import { formatAmount } from '@/lib/format'
+import { shiftAnchor, type Period } from '@/lib/time'
+
+type Summary = {
+  label: string
+  total: number
+  balance: number
+  byCategory: { categoryId: number | null; name: string; emoji: string; total: number; share: number }[]
+}
+
+export default function HomePage() {
+  const { state, loading, error, accountId, setAccountId, haptic } = useApp()
+  const [kind, setKind] = useState<'expense' | 'income'>('expense')
+  const [period, setPeriod] = useState<Period>('day')
+  const [anchor, setAnchor] = useState(() => new Date())
+  const [adding, setAdding] = useState(false)
+
+  const tz = state?.user.timezone ?? 'Asia/Tashkent'
+  const currency = state?.user.currency ?? 'UZS'
+
+  const key = useMemo(() => {
+    if (!state) return null
+    const qs = new URLSearchParams({ period, kind, anchor: anchor.toISOString() })
+    if (accountId) qs.set('accountId', String(accountId))
+    return `/api/summary?${qs}`
+  }, [state, period, kind, anchor, accountId])
+
+  const { data: summary, mutate: reload } = useSWR<Summary>(key, apiFetch, {
+    keepPreviousData: true,
+  })
+
+  if (loading) return <Spinner />
+  if (error || !state) {
+    return (
+      <div className="px-4 pt-10">
+        <Empty title="Не удалось загрузить" hint={error ?? 'Откройте приложение через бота'} />
+      </div>
+    )
+  }
+
+  const account = state.accounts.find((a) => a.id === accountId) ?? state.accounts[0]
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div className="px-4 pt-4">
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <AccountSwitcher
+          accounts={state.accounts}
+          current={account?.id ?? null}
+          onSelect={(id) => {
+            haptic('light')
+            setAccountId(id)
+          }}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+        <div className="text-right">
+          <p className="tnum text-[26px] leading-tight font-bold">
+            {formatAmount(summary?.balance ?? 0, currency, { signed: true })}
           </p>
+          <p className="text-muted text-[12px]">Баланс</p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      </div>
+
+      <Segmented
+        value={kind}
+        onChange={setKind}
+        options={[
+          { value: 'expense', label: 'Траты' },
+          { value: 'income', label: 'Доходы' },
+        ]}
+      />
+
+      <div className="mt-2">
+        <Segmented
+          size="sm"
+          value={period}
+          onChange={setPeriod}
+          options={[
+            { value: 'day', label: 'День' },
+            { value: 'week', label: 'Неделя' },
+            { value: 'month', label: 'Месяц' },
+            { value: 'year', label: 'Год' },
+          ]}
+        />
+      </div>
+
+      <div className="my-3 flex items-center justify-center gap-6">
+        <StepButton dir="prev" onClick={() => setAnchor((a) => shiftAnchor(period, a, -1, tz))} />
+        <span className="min-w-32 text-center text-[15px] font-semibold">{summary?.label ?? '…'}</span>
+        <StepButton dir="next" onClick={() => setAnchor((a) => shiftAnchor(period, a, 1, tz))} />
+      </div>
+
+      <Card className="flex items-center gap-5 p-5">
+        <Donut
+          segments={(summary?.byCategory ?? []).map((c, i) => ({
+            value: c.total,
+            color: colorFor(c.categoryId ?? c.name, i),
+          }))}
+          size={132}
+          thickness={16}
+        />
+        <div className="min-w-0 flex-1">
+          <p className="tnum text-[24px] leading-tight font-bold break-words">
+            {formatAmount(summary?.total ?? 0, currency)}
+          </p>
+          <p className="text-muted text-[13px]">{kind === 'expense' ? 'Траты' : 'Доходы'}</p>
         </div>
-      </main>
+      </Card>
+
+      {summary && summary.byCategory.length > 0 ? (
+        <Card className="mt-3 overflow-hidden">
+          <ul>
+            {summary.byCategory.map((c, i) => (
+              <li
+                key={`${c.categoryId}-${c.name}`}
+                className="border-line flex items-center gap-3 border-b px-4 py-3 last:border-b-0"
+              >
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ background: colorFor(c.categoryId ?? c.name, i) }}
+                />
+                <span className="text-[15px]">{c.emoji}</span>
+                <span className="flex-1 truncate text-[15px]">{c.name}</span>
+                <span className="text-muted tnum text-[13px]">{Math.round(c.share * 100)}%</span>
+                <span className="tnum text-[15px] font-semibold">
+                  {formatAmount(c.total, currency)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : (
+        <Card className="mt-3">
+          <Empty
+            title={kind === 'expense' ? 'Трат ещё нет' : 'Доходов ещё нет'}
+            hint="Запиши операцию — она появится здесь сразу."
+            action={
+              <Button className="w-full" onClick={() => setAdding(true)}>
+                Добавить запись
+              </Button>
+            }
+          />
+        </Card>
+      )}
+
+      <Button className="mt-3 w-full" onClick={() => setAdding(true)}>
+        + Новая запись
+      </Button>
+
+      {!state.hasTransactions && (
+        <Link
+          href="/quick"
+          onClick={() => haptic('light')}
+          className="bg-accent-soft mt-3 flex items-center gap-3 rounded-2xl p-4 active:opacity-70"
+        >
+          <span className="text-[22px]">⚡️</span>
+          <span className="min-w-0 flex-1">
+            <span className="text-accent block text-[15px] font-semibold">
+              Записывай в одно касание
+            </span>
+            <span className="text-muted block text-[13px]">
+              Настрой быструю команду — 2 минуты
+            </span>
+          </span>
+          <span className="text-accent">›</span>
+        </Link>
+      )}
+
+      {adding && <AddSheet onClose={() => setAdding(false)} onSaved={reload} />}
     </div>
-  );
+  )
+}
+
+function AccountSwitcher({
+  accounts,
+  current,
+  onSelect,
+}: {
+  accounts: { id: number; name: string; emoji: string }[]
+  current: number | null
+  onSelect: (id: number) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const account = accounts.find((a) => a.id === current)
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="bg-surface flex items-center gap-2 rounded-xl px-3 py-2 text-[15px] font-medium"
+      >
+        <span>{account?.emoji ?? '🏠'}</span>
+        {account?.name ?? 'Счёт'}
+        <span className="text-muted text-[11px]">▾</span>
+      </button>
+      {open && accounts.length > 0 && (
+        <ul className="bg-surface absolute z-20 mt-1 w-48 overflow-hidden rounded-xl shadow-lg">
+          {accounts.map((a) => (
+            <li key={a.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelect(a.id)
+                  setOpen(false)
+                }}
+                className={`border-line flex w-full items-center gap-2 border-b px-3 py-2.5 text-left text-[15px] last:border-b-0 ${
+                  a.id === current ? 'text-accent' : ''
+                }`}
+              >
+                <span>{a.emoji}</span>
+                {a.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function StepButton({ dir, onClick }: { dir: 'prev' | 'next'; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={dir === 'prev' ? 'Предыдущий период' : 'Следующий период'}
+      className="text-accent px-2 py-1 text-[18px] leading-none"
+    >
+      {dir === 'prev' ? '‹' : '›'}
+    </button>
+  )
 }

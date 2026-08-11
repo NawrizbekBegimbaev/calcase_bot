@@ -1,36 +1,88 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Calcase
 
-## Getting Started
+Учёт расходов и доходов как Telegram Mini App. Быстрый ввод — через iOS Shortcut,
+сообщение боту или сам Mini App.
 
-First, run the development server:
+Экраны: **Главная** (баланс, круговая диаграмма, разбивка по категориям),
+**Записи** (лента, сгруппированная по дням), **Категории**, **Настройки**.
+
+## Стек
+
+- Next.js 16 (App Router) + React 19 + Tailwind v4
+- Neon Postgres через Vercel Marketplace, Drizzle ORM
+- Авторизация — подпись `initData` Telegram (HMAC-SHA256), без своих паролей
+
+## Запуск
+
+### 1. База
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+vercel link --project calcase
+vercel integration add neon      # принять условия в браузере при первом запуске
+vercel env pull .env.local --yes
+npm run db:push                  # создаст таблицы
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. Бот
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Создать бота в [@BotFather](https://t.me/BotFather) → `/newbot`, затем:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+vercel env add TELEGRAM_BOT_TOKEN
+vercel env add TELEGRAM_WEBHOOK_SECRET   # любая случайная строка
+vercel env add NEXT_PUBLIC_APP_URL       # https://<домен деплоя>
+vercel deploy --prod
+vercel env pull .env.local --yes
+npm run tg:setup                 # webhook + кнопка меню + команды
+```
 
-## Learn More
+`tg:setup` перезапускать после каждой смены домена.
 
-To learn more about Next.js, take a look at the following resources:
+### 3. Локальная разработка
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Mini App вне Telegram не отдаёт `initData`, поэтому для локалки есть обход:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+echo 'DEV_TG_ID=123456789' >> .env.local   # любой ID, создаст отдельного пользователя
+npm run dev
+```
 
-## Deploy on Vercel
+Обход работает только при `NODE_ENV !== 'production'`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Быстрый ввод
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`POST /api/quick` — единственный эндпоинт, который не требует Telegram-сессии.
+Авторизация — токен из **Настроек** (или команда `/token` боту).
+
+```json
+{ "token": "…", "amount": 11000, "note": "такси" }
+```
+
+Ответ:
+
+```json
+{ "ok": true, "message": "🚕 такси · −11 000 UZS", "transaction": { … } }
+```
+
+- `amount` можно не слать, если в `text` есть сумма: `{"text": "такси 11к"}`
+- слово «доход» в описании создаёт запись о доходе
+- категория подбирается по ключевым словам из таблицы `categories`
+- после записи бот присылает подтверждение в чат
+
+Сборка шортката описана прямо в **Настройках** приложения.
+
+## Полезные команды
+
+| Команда | Что делает |
+| --- | --- |
+| `npm run dev` | локальный запуск |
+| `npm run db:push` | применить схему к Neon |
+| `npm run db:studio` | Drizzle Studio |
+| `npm run tg:setup` | webhook, menu button, команды бота |
+| `npm run typecheck` | `tsc --noEmit` |
+
+## Схема
+
+`users` → `accounts` (счета) → `transactions`; `categories` привязаны к пользователю
+и содержат `keywords` для автоподстановки. Удаление категории не трогает историю —
+у транзакции просто обнуляется ссылка.
